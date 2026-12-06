@@ -1,131 +1,41 @@
-const CoursesDao =
-  require("./dao");
+const dao = require("./dao");
+const enrollments = require("../Enrollments/dao");
 
-const EnrollmentsDao =
-  require("../Enrollments/dao");
+module.exports = function CourseRoutes(app) {
+  app.get("/api/courses", async (_req, res) => res.json(await dao.findAllCourses()));
 
-function CourseRoutes(app, db) {
-  const dao =
-    CoursesDao(db);
+  app.get("/api/courses/:courseId", async (req, res) => {
+    const course = await dao.findCourseById(req.params.courseId);
+    if (!course) return res.sendStatus(404);
+    res.json(course);
+  });
 
-  const enrollmentsDao =
-    EnrollmentsDao(db);
+  app.get("/api/users/:userId/courses", async (req, res) => {
+    const id = req.params.userId === "current" ? req.session.currentUser?._id : req.params.userId;
+    if (!id) return res.sendStatus(401);
+    res.json(await dao.findCoursesForEnrolledUser(id));
+  });
 
-  const findAllCourses = (
-    req,
-    res
-  ) => {
-    res.json(
-      dao.findAllCourses()
-    );
-  };
+  app.post("/api/courses", async (req, res) => {
+    res.status(201).json(await dao.createCourse(req.body));
+  });
 
-  const findCoursesForEnrolledUser = (
-    req,
-    res
-  ) => {
-    let { userId } =
-      req.params;
+  app.post("/api/users/current/courses", async (req, res) => {
+    const userId = req.session.currentUser?._id;
+    if (!userId) return res.sendStatus(401);
+    const course = await dao.createCourse(req.body);
+    await enrollments.enrollUserInCourse(userId, course._id);
+    res.status(201).json(course);
+  });
 
-    if (
-      userId === "current"
-    ) {
-      const currentUser =
-        req.session.currentUser;
+  app.put("/api/courses/:courseId", async (req, res) => {
+    const course = await dao.updateCourse(req.params.courseId, req.body);
+    if (!course) return res.sendStatus(404);
+    res.json(course);
+  });
 
-      if (!currentUser) {
-        res.sendStatus(401);
-        return;
-      }
-
-      userId =
-        currentUser._id;
-    }
-
-    res.json(
-      dao.findCoursesForEnrolledUser(
-        userId
-      )
-    );
-  };
-
-  const createCourse = (
-    req,
-    res
-  ) => {
-    const currentUser =
-      req.session.currentUser;
-
-    const newCourse =
-      dao.createCourse(
-        req.body
-      );
-
-    enrollmentsDao
-      .enrollUserInCourse(
-        currentUser._id,
-        newCourse._id
-      );
-
-    res.json(
-      newCourse
-    );
-  };
-
-  const deleteCourse = (
-    req,
-    res
-  ) => {
-    const { courseId } =
-      req.params;
-
-    dao.deleteCourse(
-      courseId
-    );
-
-    res.sendStatus(200);
-  };
-
-  const updateCourse = (
-    req,
-    res
-  ) => {
-    const { courseId } =
-      req.params;
-
-    const status =
-      dao.updateCourse(
-        courseId,
-        req.body
-      );
-
-    res.json(status);
-  };
-
-  app.get(
-    "/api/courses",
-    findAllCourses
-  );
-
-  app.get(
-    "/api/users/:userId/courses",
-    findCoursesForEnrolledUser
-  );
-
-  app.post(
-    "/api/users/current/courses",
-    createCourse
-  );
-
-  app.delete(
-    "/api/courses/:courseId",
-    deleteCourse
-  );
-
-  app.put(
-    "/api/courses/:courseId",
-    updateCourse
-  );
-}
-
-module.exports = CourseRoutes;
+  app.delete("/api/courses/:courseId", async (req, res) => {
+    await dao.deleteCourse(req.params.courseId);
+    res.sendStatus(204);
+  });
+};

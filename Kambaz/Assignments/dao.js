@@ -1,70 +1,9 @@
-const {
-  v4: uuidv4,
-} = require("uuid");
+const { Assignment } = require("../Database/models");
 
-function AssignmentsDao(db) {
-  const findAssignmentsForCourse = (
-    courseId
-  ) =>
-    db.assignments.filter(
-      (assignment) =>
-        assignment.course ===
-        courseId
-    );
-
-  const createAssignment = (
-    assignment
-  ) => {
-    const created = {
-      ...assignment,
-      _id: uuidv4(),
-    };
-
-    db.assignments = [
-      ...db.assignments,
-      created,
-    ];
-
-    return created;
-  };
-
-  const updateAssignment = (
-    assignmentId,
-    updates
-  ) => {
-    const assignment =
-      db.assignments.find(
-        (item) =>
-          item._id ===
-          assignmentId
-      );
-
-    Object.assign(
-      assignment,
-      updates
-    );
-
-    return assignment;
-  };
-
-  const deleteAssignment = (
-    assignmentId
-  ) => {
-    db.assignments =
-      db.assignments.filter(
-        (item) =>
-          item._id !==
-          assignmentId
-      );
-  };
-
-  return {
-    findAssignmentsForCourse,
-    createAssignment,
-    updateAssignment,
-    deleteAssignment,
-  };
-}
-
-module.exports =
-  AssignmentsDao;
+module.exports = {
+  findForCourse: (course) => Assignment.find({ course }),
+  create: (course, { _id, ...fields }) => Assignment.create({ ...fields, course }),
+  update: (id, { _id, course, ...fields }) =>
+    Assignment.findByIdAndUpdate(id, fields, { returnDocument: "after", runValidators: true }),
+  remove: (id) => Assignment.findByIdAndDelete(id),
+};

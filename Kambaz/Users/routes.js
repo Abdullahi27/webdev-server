@@ -1,137 +1,57 @@
-const UsersDao = require("./dao");
+const dao = require("./dao");
+const enrollments = require("../Enrollments/dao");
 
-function UserRoutes(app, db) {
-  const dao = UsersDao(db);
+module.exports = function UserRoutes(app) {
+  app.post("/api/users/signup", async (req, res) => {
+    const user = await dao.createUser(req.body);
+    req.session.currentUser = user;
+    res.json(user);
+  });
 
-  const signup = (req, res) => {
-    const user =
-      dao.findUserByUsername(
-        req.body.username
-      );
+  app.post("/api/users/signin", async (req, res) => {
+    const user = await dao.findUserByCredentials(req.body.username, req.body.password);
+    if (!user) return res.status(401).json({ message: "Unable to sign in." });
+    req.session.currentUser = user;
+    res.json(user);
+  });
 
-    if (user) {
-      res.status(400).json({
-        message:
-          "Username already in use",
-      });
+  app.post("/api/users/signout", (req, res, next) => {
+    req.session.destroy((error) => error ? next(error) : res.sendStatus(200));
+  });
 
-      return;
+  app.get("/api/users/profile", async (req, res) => {
+    const id = req.session.currentUser?._id;
+    const user = id && await dao.findUserById(id);
+    if (!user) return res.sendStatus(401);
+    res.json(user);
+  });
+
+  app.get("/api/users", async (req, res) => {
+    const { role, name } = req.query;
+    if ([role, name].some((value) => value !== undefined && typeof value !== "string")) {
+      return res.sendStatus(400);
     }
+    res.json(await dao.findAllUsers({ role, name }));
+  });
 
-    const currentUser =
-      dao.createUser(req.body);
+  app.post("/api/users", async (req, res) => res.status(201).json(await dao.createUser(req.body)));
 
-    req.session.currentUser =
-      currentUser;
+  app.get("/api/users/:userId", async (req, res) => {
+    const user = await dao.findUserById(req.params.userId);
+    if (!user) return res.sendStatus(404);
+    res.json(user);
+  });
 
-    res.json(currentUser);
-  };
+  app.put("/api/users/:userId", async (req, res) => {
+    const user = await dao.updateUser(req.params.userId, req.body);
+    if (!user) return res.sendStatus(404);
+    if (req.session.currentUser?._id === req.params.userId) req.session.currentUser = user.toObject();
+    res.json(user);
+  });
 
-  const signin = (req, res) => {
-    const {
-      username,
-      password,
-    } = req.body;
-
-    const currentUser =
-      dao.findUserByCredentials(
-        username,
-        password
-      );
-
-    if (currentUser) {
-      req.session.currentUser =
-        currentUser;
-
-      res.json(currentUser);
-    } else {
-      res.status(401).json({
-        message:
-          "Unable to login. Try again later.",
-      });
-    }
-  };
-
-  const signout = (
-    req,
-    res
-  ) => {
-    req.session.destroy();
-
-    res.sendStatus(200);
-  };
-
-  const profile = (
-    req,
-    res
-  ) => {
-    const currentUser =
-      req.session.currentUser;
-
-    if (!currentUser) {
-      res.sendStatus(401);
-      return;
-    }
-
-    res.json(currentUser);
-  };
-
-  const updateUser = (
-    req,
-    res
-  ) => {
-    const userId =
-      req.params.userId;
-
-    const userUpdates =
-      req.body;
-
-    dao.updateUser(
-      userId,
-      userUpdates
-    );
-
-    const currentUser =
-      dao.findUserById(
-        userId
-      );
-
-    if (
-      req.session.currentUser &&
-      req.session.currentUser._id ===
-        userId
-    ) {
-      req.session.currentUser =
-        currentUser;
-    }
-
-    res.json(currentUser);
-  };
-
-  app.post(
-    "/api/users/signup",
-    signup
-  );
-
-  app.post(
-    "/api/users/signin",
-    signin
-  );
-
-  app.post(
-    "/api/users/signout",
-    signout
-  );
-
-  app.get(
-    "/api/users/profile",
-    profile
-  );
-
-  app.put(
-    "/api/users/:userId",
-    updateUser
-  );
-}
-
-module.exports = UserRoutes;
+  app.delete("/api/users/:userId", async (req, res) => {
+    await dao.deleteUser(req.params.userId);
+    await enrollments.deleteForUser(req.params.userId);
+    res.sendStatus(204);
+  });
+};

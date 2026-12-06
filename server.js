@@ -1,105 +1,58 @@
-require("dotenv").config();
+require("dotenv").config({ quiet: true });
 
-var express = require("express");
-var cors = require("cors");
-var session = require("express-session");
+const express = require("express");
+const cors = require("cors");
+const session = require("express-session");
+const mongoose = require("mongoose");
+const connect = require("./Kambaz/Database/connect");
 
-var Lab5 = require("./Lab5");
+const app = express();
+app.use(cors({
+  credentials: true,
+  origin: process.env.CLIENT_URL || "http://localhost:3000",
+}));
 
-var db =
-  require("./Kambaz/Database");
-
-var UserRoutes =
-  require("./Kambaz/Users/routes");
-
-var CourseRoutes =
-  require("./Kambaz/Courses/routes");
-
-var ModuleRoutes =
-  require("./Kambaz/Modules/routes");
-
-var AssignmentRoutes =
-  require("./Kambaz/Assignments/routes");
-
-var EnrollmentRoutes =
-  require("./Kambaz/Enrollments/routes");
-
-var app = express();
-
-app.use(
-  cors({
-    credentials: true,
-    origin:
-      process.env.CLIENT_URL ||
-      "http://localhost:3000",
-  })
-);
-
-var sessionOptions = {
-  secret:
-    process.env.SESSION_SECRET ||
-    "kambaz",
-
+const production = process.env.SERVER_ENV !== "development";
+app.use(session({
+  secret: process.env.SESSION_SECRET || "kambaz",
   resave: false,
-
   saveUninitialized: false,
-};
-
-if (
-  process.env.SERVER_ENV !==
-  "development"
-) {
-  sessionOptions.proxy = true;
-
-  sessionOptions.cookie = {
-    sameSite: "none",
-    secure: true,
-  };
-}
-
-app.use(
-  session(sessionOptions)
-);
-
+  ...(production && { proxy: true, cookie: { sameSite: "none", secure: true } }),
+}));
 app.use(express.json());
 
-Lab5(app);
+require("./Lab5")(app);
+app.get(["/", "/hello"], (_req, res) => res.send("Hello World!"));
 
-UserRoutes(
-  app,
-  db
-);
-
-CourseRoutes(
-  app,
-  db
-);
-
-ModuleRoutes(
-  app,
-  db
-);
-
-AssignmentRoutes(
-  app,
-  db
-);
-
-EnrollmentRoutes(
-  app,
-  db
-);
-
-app.get(
-  "/hello",
-  (req, res) => {
-    res.send(
-      "Hello World!"
-    );
+app.use(["/api", "/lab6/todos"], (_req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({ message: "MongoDB is unavailable." });
   }
-);
+  next();
+});
+require("./Lab6")(app);
+require("./Kambaz/Users/routes")(app);
+require("./Kambaz/Courses/routes")(app);
+require("./Kambaz/Modules/routes")(app);
+require("./Kambaz/Assignments/routes")(app);
+require("./Kambaz/Enrollments/routes")(app);
 
-app.listen(
-  process.env.PORT ||
-    4000
-);
+app.use((error, _req, res, _next) => {
+  if (error.code === 11000) return res.status(409).json({ message: "Record already exists." });
+  if (error.status === 400 || ["ValidationError", "CastError"].includes(error.name)) {
+    return res.status(400).json({ message: "Invalid request fields." });
+  }
+  res.status(500).json({ message: "Unable to complete the request." });
+});
+
+async function start() {
+  try {
+    await connect();
+  } catch {
+    console.error("MongoDB connection failed. Check backend configuration and network access.");
+    await mongoose.disconnect();
+  }
+  app.listen(process.env.PORT || 4000);
+}
+
+start();

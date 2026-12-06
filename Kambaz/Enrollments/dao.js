@@ -1,59 +1,15 @@
-const {
-  v4: uuidv4,
-} = require("uuid");
+const { Enrollment, User } = require("../Database/models");
 
-function EnrollmentsDao(db) {
-  function enrollUserInCourse(
-    userId,
-    courseId
-  ) {
-    const existing =
-      db.enrollments.find(
-        (enrollment) =>
-          enrollment.user ===
-            userId &&
-          enrollment.course ===
-            courseId
-      );
-
-    if (existing) {
-      return existing;
-    }
-
-    const enrollment = {
-      _id: uuidv4(),
-      user: userId,
-      course: courseId,
-    };
-
-    db.enrollments.push(
-      enrollment
-    );
-
-    return enrollment;
-  }
-
-  function unenrollUserFromCourse(
-    userId,
-    courseId
-  ) {
-    db.enrollments =
-      db.enrollments.filter(
-        (enrollment) =>
-          !(
-            enrollment.user ===
-              userId &&
-            enrollment.course ===
-              courseId
-          )
-      );
-  }
-
-  return {
-    enrollUserInCourse,
-    unenrollUserFromCourse,
-  };
-}
-
-module.exports =
-  EnrollmentsDao;
+module.exports = {
+  enrollUserInCourse: (user, course) =>
+    Enrollment.findOneAndUpdate({ user, course }, { $setOnInsert: { user, course } },
+      { upsert: true, returnDocument: "after", runValidators: true }),
+  unenrollUserFromCourse: (user, course) => Enrollment.deleteOne({ user, course }),
+  deleteForUser: (user) => Enrollment.deleteMany({ user }),
+  deleteForCourse: (course) => Enrollment.deleteMany({ course }),
+  findForUser: (user) => Enrollment.find({ user }),
+  async findUsersForCourse(course) {
+    const enrollments = await Enrollment.find({ course }).select("user");
+    return User.find({ _id: { $in: enrollments.map(({ user }) => user) } });
+  },
+};
