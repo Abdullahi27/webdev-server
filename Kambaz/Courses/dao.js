@@ -3,6 +3,7 @@ const enrollments = require("../Enrollments/dao");
 
 module.exports = {
   findCourseById: (id) => Course.findById(id),
+  findOwnedCourses: (createdBy) => Course.find({ createdBy }),
   findAllCourses: () => Course.find(),
   async findCoursesForEnrolledUser(userId) {
     const entries = await enrollments.findForUser(userId);

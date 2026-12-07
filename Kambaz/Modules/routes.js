@@ -1,21 +1,30 @@
 const dao = require("./dao");
-const { Course } = require("../Database/models");
+const { Module } = require("../Database/models");
+const { signedIn, courseAccess, error, pick } = require("../access");
+const fields = ["name", "description", "lessons"];
 
 module.exports = function ModuleRoutes(app) {
-  app.get("/api/courses/:courseId/modules", async (req, res) => {
+  app.get("/api/courses/:courseId/modules", signedIn, async (req, res) => {
+    await courseAccess(req.user, req.params.courseId);
     res.json(await dao.findForCourse(req.params.courseId));
   });
-  app.post("/api/courses/:courseId/modules", async (req, res) => {
+  app.post("/api/courses/:courseId/modules", signedIn, async (req, res) => {
     const { courseId } = req.params;
-    if (!await Course.exists({ _id: courseId })) return res.sendStatus(404);
-    res.status(201).json(await dao.create(courseId, req.body));
+    await courseAccess(req.user, courseId, true);
+    res.status(201).json(await dao.create(courseId, pick(req.body, fields)));
   });
-  app.put("/api/modules/:moduleId", async (req, res) => {
-    const item = await dao.update(req.params.moduleId, req.body);
-    if (!item) return res.sendStatus(404);
-    res.json(item);
+
+  async function canEdit(req, _res, next) {
+    const item = await Module.findById(req.params.moduleId);
+    if (!item) throw error(404, "Module not found.");
+    await courseAccess(req.user, item.course, true);
+    next();
+  }
+
+  app.put("/api/modules/:moduleId", signedIn, canEdit, async (req, res) => {
+    res.json(await dao.update(req.params.moduleId, pick(req.body, fields)));
   });
-  app.delete("/api/modules/:moduleId", async (req, res) => {
+  app.delete("/api/modules/:moduleId", signedIn, canEdit, async (req, res) => {
     await dao.remove(req.params.moduleId);
     res.sendStatus(204);
   });

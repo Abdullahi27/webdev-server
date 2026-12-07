@@ -16,6 +16,12 @@ async function seed() {
     [Assignment, fixtures.assignments], [Enrollment, fixtures.enrollments],
   ]) {
     for (const { _id, ...fields } of documents) {
+      if (model === Course) {
+        const faculty = fixtures.users.filter(({ role }) => role === "FACULTY");
+        fields.createdBy = faculty.find((user) =>
+          fixtures.enrollments.some((entry) => entry.course === _id && entry.user === user._id)
+        )?._id ?? faculty[0]._id;
+      }
       let filter = { _id };
       if (model === User) {
         const duplicate = fixtureUsernames.has(fields.username);
@@ -34,7 +40,8 @@ async function seed() {
   }
 }
 
-seed().catch(() => {
+seed().catch((error) => {
+  if (error.code === "PROJECT_DATABASE_REQUIRED") console.error(error.message);
   console.error("Seed failed. Check database connectivity and collection indexes.");
   process.exitCode = 1;
 }).finally(() => mongoose.disconnect());
